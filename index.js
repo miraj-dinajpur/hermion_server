@@ -1,31 +1,65 @@
+import express from "express";
 import "dotenv/config";
 import { MongoClient } from "mongodb";
-import express from "express";
+import cors from "cors";
 
 const app = express();
 
-const port = 8000;
+app.use(cors());
+app.use(express.json());
+
+const port = process.env.PORT || 8000;
 
 const client = new MongoClient(process.env.MONGODB_URI);
 
-export async function connectToMongoDB() {
+let eventsCollection;
+
+// Database connection function
+async function connectToMongoDB() {
   try {
-    await client.connect();
-    console.log("You successfully connected to MongoDB!");
-    return client;
+    if (!eventsCollection) {
+      await client.connect();
+
+      console.log("You successfully connected to MongoDB!");
+
+      const db = client.db("socialDevelopmentEvents");
+
+      eventsCollection = db.collection("events");
+    }
+
+    return eventsCollection;
   } catch (err) {
-    console.dir(err);
+    console.error("MongoDB Connection Error:", err);
+    throw err;
   }
 }
 
-const mongoClient = await connectToMongoDB();
-const db = mongoClient.db("simpleCrudDB");
-const collection = db.collection("users");
+// Middleware: Ensure database is connected before every request
+app.use(async (req, res, next) => {
+  try {
+    await connectToMongoDB();
+    next();
+  } catch (error) {
+    res.status(500).json({
+      error: "Database connection failed",
+    });
+  }
+});
 
+// Test route
 app.get("/", (req, res) => {
-  res.send("Hello World from PH..");
+  res.send("Social Development Events Server is Running!");
 });
 
-app.listen(port, () => {
-  console.log(`Example app listening on port ${port}`);
-});
+// ---------------- Vercel Deployment ----------------
+
+// Local machine: app.listen()
+// Vercel production: export app
+
+if (process.env.NODE_ENV !== "production") {
+  app.listen(port, () => {
+    console.log(`Our server is running on port ${port}`);
+  });
+}
+
+export default app;
